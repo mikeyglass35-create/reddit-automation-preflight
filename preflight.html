@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Reddit Automation Preflight</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font: 16px/1.5 system-ui, sans-serif;
+      color: #252523;
+      background: #f4f0e9;
+      --paper: #fffcf6;
+      --muted: #58554e;
+      --border: #d7d0c4;
+      --accent: #983b1d;
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; }
+    .wrap { max-width: 76rem; margin: auto; padding: 2rem clamp(1rem, 3vw, 2.5rem) 2.5rem; }
+    header { padding-bottom: 1.15rem; border-bottom: 1px solid var(--border); }
+    h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.3rem); line-height: 1.1; letter-spacing: -.05em; }
+    h2 { margin: 0; font-size: 1.38rem; line-height: 1.23; letter-spacing: -.025em; }
+    p { margin: 0; }
+    header p { margin-top: .55rem; max-width: 59ch; color: var(--muted); }
+    .columns { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 1rem; align-items: start; margin-top: 1rem; }
+    .card { padding: clamp(1rem, 2.5vw, 1.45rem); background: var(--paper); border: 1px solid var(--border); border-radius: .8rem; }
+    .card-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .65rem; }
+    .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin-top: .9rem; }
+    .wide { grid-column: 1 / -1; }
+    label { display: grid; align-content: start; gap: .25rem; font-size: .92rem; font-weight: 650; min-width: 0; }
+    input, select, textarea, button { font: inherit; }
+    input:not([type="checkbox"]), select, textarea {
+      min-width: 0;
+      width: 100%;
+      border: 1px solid #a9a197;
+      padding: .48rem .63rem;
+      border-radius: .4rem;
+      background: #fff;
+      color: inherit;
+      font-size: .94rem;
+      font-weight: 400;
+    }
+    textarea { resize: vertical; }
+    button { border: 1px solid var(--border); border-radius: .42rem; background: var(--paper); color: inherit; padding: .52rem .76rem; font-weight: 650; cursor: pointer; }
+    button:hover { border-color: var(--accent); }
+    button:disabled { opacity: .56; cursor: default; }
+    :focus-visible { outline: 3px solid #185e8c; outline-offset: 3px; }
+    .primary { color: #fff; background: var(--accent); border-color: var(--accent); }
+    .primary:hover { background: #772d17; }
+    .check { display: flex; gap: .5rem; align-items: baseline; font-weight: 500; }
+    .check input { accent-color: var(--accent); flex: 0 0 auto; align-self: flex-start; margin: .28rem 0 0; }
+    .form-action { margin-top: 1rem; }
+    .state { margin: .8rem 0 .45rem; color: var(--accent); font-size: 1.16rem; font-weight: 750; }
+    .state.complete { color: #31593f; }
+    .context { color: var(--muted); overflow-wrap: anywhere; }
+    .checks { margin: .75rem 0 1rem; padding: 0; list-style: none; }
+    .checks li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .55rem; padding: .5rem 0; border-top: 1px solid #e8e2d8; }
+    .checks strong { font-size: .9rem; min-width: 3.3rem; }
+    .checks span { overflow-wrap: anywhere; }
+    .pass { color: #31593f; }
+    .attention { color: var(--accent); }
+    .note { color: var(--muted); font-size: .9rem; }
+    .result-actions { margin-top: .9rem; }
+    footer { color: var(--muted); font-size: .86rem; padding: 1rem 0 0; }
+    @media (max-width: 790px) {
+      .columns { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 440px) {
+      .fields { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Reddit Automation Preflight</h1>
+      <p>Review a draft for one community, then download the decisions as Markdown.</p>
+    </header>
+    <main class="columns">
+      <form class="card" id="draft" novalidate>
+        <div class="card-top">
+          <h2>Draft and community</h2>
+          <button type="button" id="load-example">Load fictional example</button>
+        </div>
+        <div class="fields">
+          <label>Subreddit
+            <input name="community" placeholder="r/community" autocomplete="off" spellcheck="false">
+          </label>
+          <label>Contribution type
+            <select name="type">
+              <option value="text">Text post</option>
+              <option value="link">Link post</option>
+              <option value="comment">Comment</option>
+            </select>
+          </label>
+          <label class="wide">Community rules or guidance URL
+            <input name="source" type="url" placeholder="https://www.reddit.com/r/…/about/rules">
+          </label>
+          <label class="wide" id="title-row">Post title
+            <input name="title">
+          </label>
+          <label class="wide" id="destination-row" hidden><span id="destination-label">Destination URL</span>
+            <input name="destination" type="url" placeholder="https://">
+          </label>
+          <label class="wide">Draft text
+            <textarea name="body" rows="3"></textarea>
+          </label>
+          <label id="flair-requirement-row">Post flair requirement
+            <select name="flairRequirement">
+              <option value="">Unconfirmed</option>
+              <option value="required">Required</option>
+              <option value="optional">Optional or unavailable</option>
+            </select>
+          </label>
+          <label id="flair-row">Proposed flair
+            <input name="flair">
+          </label>
+          <label class="wide">Affiliation decision
+            <select name="affiliation">
+              <option value="">Needs review</option>
+              <option value="none">No disclosure applies</option>
+              <option value="disclosed">Disclosure appears in the draft text</option>
+            </select>
+          </label>
+          <label class="wide" id="disclosure-row" hidden>Disclosure wording from the draft
+            <input name="disclosure">
+          </label>
+          <label class="wide">Reviewer notes
+            <textarea name="notes" rows="2" placeholder="Record a relevant rule or an open question."></textarea>
+          </label>
+          <label class="wide check"><input name="readRules" type="checkbox"> I reviewed the community’s current rules.</label>
+          <label class="wide check"><input name="fitConfirmed" type="checkbox"> I checked that this contribution fits the community and any parent thread.</label>
+        </div>
+        <div class="form-action">
+          <button class="primary" type="submit">Review draft</button>
+        </div>
+      </form>
+
+      <section class="card" aria-labelledby="review-heading">
+        <h2 id="review-heading">Review result</h2>
+        <p class="state" id="status" role="status" tabindex="-1">Ready to review a draft</p>
+        <p id="context" class="context" hidden></p>
+        <ul class="checks" id="checks" hidden></ul>
+        <p class="note">Check the current rules and the Reddit composer yourself before submitting.</p>
+        <div class="result-actions">
+          <button type="button" id="download" disabled>Download Markdown</button>
+        </div>
+      </section>
+    </main>
+    <footer>Drafts stay in this tab. Download the review before you close it.</footer>
+  </div>
+
+  <script>
+    const types = { text: "Text post", link: "Link post", comment: "Comment" };
+    const sample = {
+      community: "r/ExamplePlantLab",
+      type: "text",
+      source: "https://www.reddit.com/r/ExamplePlantLab/about/rules/",
+      title: "What changed when I moved a basil cutting closer to light?",
+      body: "In this fictional example, I moved a single basil cutting closer to a window for a week. It grew two leaves. I did not compare it with another cutting, so I cannot isolate the effect of light.",
+      flairRequirement: "required",
+      affiliation: "none",
+      notes: "Fictional community and draft. The reviewer marked flair as required. Check the real composer for the current options.",
+      readRules: true,
+      fitConfirmed: true
+    };
+
+    function webUrl(value) {
+      if (!/^https?:\/\//i.test(value)) return null;
+      try {
+        const url = new URL(value);
+        const publicWeb = url.protocol === "https:" || url.protocol === "http:";
+        return publicWeb && !url.username && !url.password ? url : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function communityPath(value, community) {
+      const url = webUrl(value);
+      if (!url || url.protocol !== "https:" ||
+          !["reddit.com", "www.reddit.com", "old.reddit.com"].includes(url.hostname) || url.port) return null;
+      const match = url.pathname.match(/^\/r\/([a-z0-9_]+)(?:\/(.*))?$/i);
+      return match && match[1].toLowerCase() === community.toLowerCase() ? (match[2] ?? "") : null;
+    }
+
+    function checkDraft(draft) {
+      const community = draft.community.replace(/^\/?r\//i, "");
+      const hasCommunity = /^[a-z0-9_]{2,21}$/i.test(community);
+      const rulesPath = communityPath(draft.source, community);
+      const hasSource = hasCommunity && rulesPath !== null;
+      const isComment = draft.type === "comment";
+      const isLink = draft.type === "link";
+      const hasDraft = isComment ? !!draft.body : !!draft.title && (isLink || !!draft.body);
+      const matchesDisclosure = draft.disclosure && draft.body.includes(draft.disclosure);
+      const items = [];
+      function add(pass, good, action) {
+        items.push({ pass: Boolean(pass), text: pass ? good : action });
+      }
+
+      add(hasCommunity, "Subreddit name entered.", "Enter a subreddit name such as r/example.");
+      add(hasSource && draft.readRules, "Community rules reviewed.", "Record a Reddit URL for this community and confirm you read its current rules.");
+      add(draft.fitConfirmed, "Community and thread fit reviewed.", "Confirm that the contribution fits the community and any parent thread.");
+      add(hasDraft, "Required draft text entered.", isComment ? "Enter the comment text." : isLink ? "Enter the link post title." : "Enter both a title and body.");
+      if (isComment) {
+        const thread = communityPath(draft.destination, community);
+        add(hasCommunity && thread !== null && /^comments\/[a-z0-9]+(?:\/|$)/i.test(thread),
+          "Parent thread URL matches the community.", "Enter the full Reddit thread URL for the selected community.");
+      }
+      if (isLink) {
+        add(webUrl(draft.destination), "HTTP(S) destination URL entered.", "Enter a full HTTP(S) destination URL.");
+      }
+      if (!isComment) {
+        if (draft.flairRequirement === "required") {
+          add(draft.flair, "Required post flair entered.", "Add the required post flair.");
+        } else {
+          add(draft.flairRequirement === "optional", "Flair marked optional or unavailable.", "Confirm whether the community requires post flair.");
+        }
+      }
+      const affiliationClear = draft.affiliation === "none" || (draft.affiliation === "disclosed" && matchesDisclosure);
+      add(affiliationClear, draft.affiliation === "none" ? "Reviewer marked disclosure as unnecessary." : "Disclosure wording found in the draft.",
+        draft.affiliation === "disclosed" ? "Enter the exact disclosure wording and include it in the draft text." : "Review whether an affiliation disclosure applies.");
+      return { community, items, state: items.every(item => item.pass) ? "Checks recorded" : "Needs review" };
+    }
+
+    function markdownBlock(value) {
+      const marker = String.fromCharCode(96);
+      const runs = value.match(/\x60+/g) ?? [];
+      const fence = marker.repeat(runs.reduce((length, run) => Math.max(length, run.length + 1), 3));
+      return [fence, value || "(blank)", fence].join("\n");
+    }
+
+    function makeReport(draft, review) {
+      const lines = [
+        "Community: " + (review.community ? "r/" + review.community : "(blank)"),
+        "Type: " + types[draft.type],
+        "Rules source: " + (draft.source || "(blank)")
+      ];
+      if (draft.type !== "comment") {
+        lines.push("Title: " + (draft.title || "(blank)"), "Flair: " + (draft.flair || "(none entered)"));
+      }
+      if (draft.type !== "text") lines.push("Destination: " + (draft.destination || "(blank)"));
+      return [
+        "# Reddit draft review",
+        "**" + review.state + "**",
+        markdownBlock(lines.join("\n")),
+        "## Checklist\n\n" + review.items.map(item => "- [" + (item.pass ? "x" : " ") + "] " + item.text).join("\n"),
+        "## Reviewer notes\n\n" + markdownBlock(draft.notes),
+        "## Draft text\n\n" + markdownBlock(draft.body),
+        "Recheck the current rules and the Reddit composer before submitting."
+      ].join("\n\n") + "\n";
+    }
+
+    const form = document.querySelector("#draft");
+    const status = document.querySelector("#status");
+    const context = document.querySelector("#context");
+    const checks = document.querySelector("#checks");
+    const download = document.querySelector("#download");
+    let report = "";
+
+    function synchronizeFields() {
+      const type = form.elements.type.value;
+      document.querySelector("#title-row").hidden = type === "comment";
+      document.querySelector("#destination-row").hidden = type === "text";
+      document.querySelector("#destination-label").textContent = type === "comment" ? "Parent thread URL" : "Destination URL";
+      document.querySelector("#flair-requirement-row").hidden = type === "comment";
+      document.querySelector("#flair-row").hidden = type === "comment";
+      document.querySelector("#disclosure-row").hidden = form.elements.affiliation.value !== "disclosed";
+    }
+
+    function clearReview() {
+      if (report) status.textContent = "Draft changed. Run the review again.";
+      status.classList.remove("complete");
+      context.hidden = true;
+      checks.hidden = true;
+      download.disabled = true;
+      report = "";
+    }
+
+    form.addEventListener("input", event => {
+      const { name } = event.target;
+      if (name === "community" || name === "source") form.elements.readRules.checked = false;
+      if (["community", "type", "destination"].includes(name)) form.elements.fitConfirmed.checked = false;
+      synchronizeFields();
+      clearReview();
+    });
+
+    document.querySelector("#load-example").addEventListener("click", () => {
+      form.reset();
+      for (const [key, value] of Object.entries(sample)) {
+        if (typeof value === "boolean") form.elements[key].checked = value;
+        else form.elements[key].value = value;
+      }
+      synchronizeFields();
+      clearReview();
+    });
+
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const draft = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
+      draft.readRules = form.elements.readRules.checked;
+      draft.fitConfirmed = form.elements.fitConfirmed.checked;
+      const review = checkDraft(draft);
+      status.textContent = review.state;
+      status.classList.toggle("complete", review.state === "Checks recorded");
+      context.textContent = types[draft.type] + (review.community ? " · r/" + review.community : "");
+      context.hidden = false;
+      checks.replaceChildren(...review.items.map(item => {
+        const row = document.createElement("li");
+        const badge = document.createElement("strong");
+        const text = document.createElement("span");
+        badge.textContent = item.pass ? "Done" : "Check";
+        badge.className = item.pass ? "pass" : "attention";
+        text.textContent = item.text;
+        row.append(badge, text);
+        return row;
+      }));
+      checks.hidden = false;
+      report = makeReport(draft, review);
+      download.disabled = false;
+      status.focus();
+    });
+
+    download.addEventListener("click", () => {
+      const address = URL.createObjectURL(new Blob([report], { type: "text/markdown;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = address;
+      link.download = "reddit-draft-review.md";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(address), 1000);
+    });
+  </script>
+</body>
+</html>
